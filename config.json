@@ -1,0 +1,34 @@
+{
+  "site": {
+    "domain": "morefish.tech",
+    "windowTitle": "morefish.tech/index.html",
+    "title": "morefish.tech",
+    "sticker": "施工 & 摸鱼中",
+    "description": "morefish.tech — 个人项目导航页",
+    "intro": "摸鱼ing...",
+    "footer": "摸鱼使人快乐 · morefish.tech",
+    "links": []
+  },
+  "fish": {
+    "hint": "点一下水面试试",
+    "lines": [
+      "咕噜咕噜…",
+      "今天也要记得休息",
+      "主站下次一定写完",
+      "别盯着鱼看了，下面有项目",
+      "摸鱼进度 +1%"
+    ]
+  },
+  "projects": [
+    {
+      "name": "On Court",
+      "url": "https://oncourt.morefish.tech",
+      "desc": "NBA 球员上场实时监测"
+    },
+    {
+      "name": "Sketch Check",
+      "url": "https://check.morefish.tech",
+      "desc": "手绘手账风格的打卡记录"
+    }
+  ]
+}
