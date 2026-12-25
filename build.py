@@ -69,12 +69,51 @@ def load_config() -> dict:
     return data
 
 
-def render_projects(projects_raw: object) -> tuple[str, list[dict], int]:
+LOCK_ICON_SVG = (
+    '<svg class="lock-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<rect x="3.5" y="7.5" width="9" height="6.5" rx="1.5"/>'
+    '<path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3"/></svg>'
+)
+
+
+def render_project_item(proj: dict) -> str:
+    is_private = proj["private"]
+    card_class = "card card--private" if is_private else "card"
+    rel_attr = "noopener noreferrer nofollow" if is_private else "noopener noreferrer"
+
+    badge_html = ""
+    note_html = ""
+    if is_private:
+        badge_text = proj["note"] or "仅本人"
+        badge_html = f'\n                    <span class="card-badge">{LOCK_ICON_SVG}{esc(badge_text)}</span>'
+    elif proj["note"]:
+        note_html = f'\n                  <span class="card-note">{esc(proj["note"])}</span>'
+
+    desc_html = f'\n                  <p class="card-desc">{esc(proj["desc"])}</p>' if proj["desc"] else ""
+
+    return (
+        f"""            <li>
+              <a class="{card_class}" href="{esc(proj["url"])}" target="_blank" rel="{rel_attr}">
+                <div>
+                  <div class="card-head">
+                    <h2 class="card-title">{esc(proj["name"])}</h2>{badge_html}
+                  </div>{desc_html}
+                </div>
+                <div class="card-right">
+                  <span class="card-url">{esc(proj["host"])}</span>{note_html}
+                </div>
+              </a>
+            </li>"""
+    )
+
+
+def render_projects(projects_raw: object) -> tuple[str, list[dict], list[dict], int]:
     if not isinstance(projects_raw, list):
         raise ValueError("projects 必须是数组")
 
-    items_html: list[str] = []
-    visible_projects: list[dict] = []
+    public_projects: list[dict] = []
+    private_projects: list[dict] = []
     hidden_count = 0
 
     for idx, item in enumerate(projects_raw, start=1):
@@ -83,6 +122,10 @@ def render_projects(projects_raw: object) -> tuple[str, list[dict], int]:
         if item.get("hidden"):
             hidden_count += 1
             continue
+
+        is_private = item.get("private", False)
+        if not isinstance(is_private, bool):
+            raise ValueError(f"projects[{idx - 1}].private 必须是布尔值")
 
         name = item.get("name")
         if not isinstance(name, str) or not name.strip():
@@ -102,29 +145,45 @@ def render_projects(projects_raw: object) -> tuple[str, list[dict], int]:
         note = item.get("note")
         note_text = note.strip() if isinstance(note, str) else ""
 
-        desc_html = f'\n                  <p class="card-desc">{esc(desc_text)}</p>' if desc_text else ""
-        note_html = f'\n                  <span class="card-note">{esc(note_text)}</span>' if note_text else ""
-
-        items_html.append(
-            f"""            <li>
-              <a class="card" href="{esc(url)}" target="_blank" rel="noopener noreferrer">
-                <div>
-                  <h2 class="card-title">{esc(name)}</h2>{desc_html}
-                </div>
-                <div class="card-right">
-                  <span class="card-url">{esc(display_host)}</span>{note_html}
-                </div>
-              </a>
-            </li>"""
-        )
-
-        visible_projects.append({
+        record = {
             "name": name,
             "url": url,
+            "host": display_host,
             "desc": desc_text,
-        })
+            "note": note_text,
+            "private": is_private,
+        }
+        if is_private:
+            private_projects.append(record)
+        else:
+            public_projects.append(record)
 
-    return "\n".join(items_html), visible_projects, hidden_count
+    sections: list[str] = []
+    show_labels = bool(public_projects and private_projects)
+
+    if public_projects:
+        label_html = '\n          <p class="section-label">公开项目</p>' if show_labels else ""
+        items = "\n".join(render_project_item(p) for p in public_projects)
+        sections.append(
+            f"""        <section class="project-group" aria-label="公开项目">{label_html}
+          <ul class="cards">
+{items}
+          </ul>
+        </section>"""
+        )
+
+    if private_projects:
+        label_html = f'\n          <p class="section-label">{LOCK_ICON_SVG}自用 · 仅本人</p>'
+        items = "\n".join(render_project_item(p) for p in private_projects)
+        sections.append(
+            f"""        <section class="project-group" aria-label="自用项目">{label_html}
+          <ul class="cards">
+{items}
+          </ul>
+        </section>"""
+        )
+
+    return "\n\n".join(sections), public_projects, private_projects, hidden_count
 
 
 def render_foot_links(links_raw: object) -> tuple[str, int]:
@@ -250,14 +309,14 @@ def build() -> None:
     else:
         fish_lines = DEFAULT_FISH_LINES
 
-    projects_html, visible_projects, hidden_count = render_projects(cfg.get("projects", []))
+    projects_html, public_projects, private_projects, hidden_count = render_projects(cfg.get("projects", []))
     foot_links_html, links_count = render_foot_links(site.get("links"))
 
     description_raw = site.get("description")
     if isinstance(description_raw, str) and description_raw.strip():
         meta_description = description_raw.strip()
-    elif visible_projects:
-        names = "、".join(p["name"] for p in visible_projects)
+    elif public_projects:
+        names = "、".join(p["name"] for p in public_projects)
         meta_description = f"{title} — 个人项目导航页，收录 {names}。"
     elif intro:
         meta_description = intro
@@ -267,7 +326,7 @@ def build() -> None:
     page_title = f"{title} · {sticker}" if sticker else title
     sticker_html = f'            <span class="sticker">{esc(sticker)}</span>' if sticker else ""
     intro_html = f'          <p class="say">{esc(intro)}</p>' if intro else ""
-    json_ld = build_json_ld(title, canonical_url, meta_description, visible_projects)
+    json_ld = build_json_ld(title, canonical_url, meta_description, public_projects)
 
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     rendered = template
@@ -295,8 +354,8 @@ def build() -> None:
 
     OUTPUT_PATH.write_text(rendered, encoding="utf-8", newline="\n")
     print(
-        f"✓ 已生成 index.html（{len(visible_projects)} 个公开项目，"
-        f"{hidden_count} 个隐藏项目，{links_count} 个页脚链接）"
+        f"✓ 已生成 index.html（{len(public_projects)} 个公开项目，"
+        f"{len(private_projects)} 个自用项目，{hidden_count} 个隐藏项目，{links_count} 个页脚链接）"
     )
 
 

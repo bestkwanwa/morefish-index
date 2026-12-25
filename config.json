@@ -29,6 +29,13 @@
       "name": "Sketch Check",
       "url": "https://check.morefish.tech",
       "desc": "手绘手账风格的打卡记录"
+    },
+    {
+      "name": "Sentence Bank",
+      "url": "https://bank.morefish.tech",
+      "desc": "英语口语句库与知识集邮工作台",
+      "note": "仅本人 · 需登录",
+      "private": true
     }
   ]
 }
